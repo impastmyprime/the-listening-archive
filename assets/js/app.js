@@ -5467,15 +5467,6 @@ function updateMobileSongWrapState(row) {
 function updateDesktopNoteWrapState(row) {
   if (!row) return;
 
-  const isDesktopPointer = window.matchMedia(
-    "(min-width: 851px) and (hover: hover) and (pointer: fine)"
-  ).matches;
-
-  if (!isDesktopPointer) {
-    row.classList.remove("is-note-multiline");
-    return;
-  }
-
   const note = row.querySelector(".expanded-note");
   if (!note) return;
 
@@ -5698,7 +5689,9 @@ function renderSongs() {
       if (!confirm(`Delete “${song.title}” from the archive?`)) return;
 
       deleteButton.disabled = true;
-      deleteButton.textContent = "DELETING…";
+      const deleteLabel = deleteButton.querySelector(".delete-song-label");
+      if (deleteLabel) deleteLabel.textContent = "DELETING…";
+      else deleteButton.textContent = "DELETING…";
 
       try {
         const { error } = await supabaseClient
@@ -5716,7 +5709,9 @@ function renderSongs() {
         console.error("Could not delete song:", error);
         alert(`Could not delete this song: ${error.message}`);
         deleteButton.disabled = false;
-        deleteButton.textContent = "DELETE";
+        const deleteLabel = deleteButton.querySelector(".delete-song-label");
+        if (deleteLabel) deleteLabel.textContent = "DELETE";
+        else deleteButton.textContent = "DELETE";
       }
     });
 
@@ -6395,7 +6390,7 @@ function enableDesktopTimelineDrag(viewport) {
   viewport.dataset.dragReady = "true";
 
   const desktopDrag = window.matchMedia(
-    "(min-width: 769px) and (max-width: 1919px) and (hover: hover) and (pointer: fine)"
+    "(min-width: 769px) and (hover: hover) and (pointer: fine)"
   );
 
   let dragging = false;
@@ -6564,7 +6559,7 @@ function renderTimeline(stats) {
     enableDesktopTimelineDrag(trackViewport);
 
     const desktopDrag = window.matchMedia(
-      "(min-width: 769px) and (max-width: 1919px) and (hover: hover) and (pointer: fine)"
+      "(min-width: 769px) and (hover: hover) and (pointer: fine)"
     ).matches;
 
     if (desktopDrag) {

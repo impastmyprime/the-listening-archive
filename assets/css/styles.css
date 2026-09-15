@@ -13401,8 +13401,8 @@ html.archive-startup-loading .custom-cursor {
   }
 }
 
-/* Desktop below 1920px: make the recommendation timeline draggable. */
-@media (min-width: 769px) and (max-width: 1919px) and (hover: hover) and (pointer: fine) {
+/* Desktop: keep long recommendation timelines draggable at every resolution. */
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
   .timeline-art-mobile-sequence .timeline-track-viewport {
     cursor: grab !important;
     overflow-x: auto;
@@ -14420,4 +14420,51 @@ html.archive-startup-loading .custom-cursor {
   .cover-wall {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
+}
+
+
+/* ================================================================
+   2026-09-15 — TIMELINE OVERFLOW + MULTILINE NOTE ACTION ALIGNMENT
+   Keep last: fixes long timelines at every desktop resolution and
+   makes the action labels visually centered beside wrapped notes.
+   ================================================================ */
+
+/* A horizontally scrollable element cannot reliably keep overflow-y
+   visible. Keep every timeline visual inside its own scroll box instead. */
+.timeline-art-mobile-sequence .timeline-track,
+.timeline-art-mobile-sequence .timeline-track-viewport {
+  box-sizing: border-box !important;
+}
+
+.timeline-art-mobile-sequence .timeline-track {
+  height: 100% !important;
+  max-height: 100% !important;
+  padding-bottom: 24px !important;
+  overflow: visible !important;
+}
+
+.timeline-art-mobile-sequence .timeline-track-viewport {
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+
+.timeline-art-mobile-sequence .timeline-track-viewport::-webkit-scrollbar {
+  display: none !important;
+}
+
+/* Shift the label content itself up by exactly 1px when a note wraps,
+   instead of shifting the whole action group. */
+#songList .song-row.is-note-multiline .expanded-actions {
+  transform: none !important;
+}
+
+#songList .song-row.is-note-multiline .play-song > span,
+#songList .song-row.is-note-multiline .delete-song > .delete-song-label {
+  position: relative !important;
+  top: -1px !important;
 }
