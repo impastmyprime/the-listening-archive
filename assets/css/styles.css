@@ -14478,10 +14478,6 @@ html.archive-startup-loading .custom-cursor {
   z-index: 102;
 }
 
-#snowToggle {
-  white-space: nowrap;
-}
-
 .snow-figure {
   position: fixed;
   bottom: 0;

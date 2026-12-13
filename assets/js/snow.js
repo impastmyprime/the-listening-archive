@@ -4,11 +4,7 @@
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  const toggle = document.getElementById("snowToggle");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const key = "listening-archive:snow";
-  let preference = null;
-  try { preference = localStorage.getItem(key); } catch {}
   let frame, last, width, height;
   let flakes = [];
   let bank = [];
@@ -441,11 +437,7 @@
   }
 
   function sync() {
-    const enabled = preference === null ? !reduced.matches : preference === "on";
-    toggle.hidden = false;
-    toggle.textContent = enabled ? "SNOW ON" : "SNOW OFF";
-    toggle.setAttribute("aria-pressed", String(enabled));
-    const visible = enabled && shell.getAttribute("aria-hidden") === "false";
+    const visible = !reduced.matches && shell.getAttribute("aria-hidden") === "false";
     canvas.hidden = !visible;
     for (const figure of figures) figure.friend.hidden = !visible;
     cancelAnimationFrame(frame);
@@ -461,11 +453,6 @@
     frame = requestAnimationFrame(draw);
   }
 
-  toggle.addEventListener("click", () => {
-    preference = toggle.getAttribute("aria-pressed") === "true" ? "off" : "on";
-    try { localStorage.setItem(key, preference); } catch {}
-    sync();
-  });
   reduced.addEventListener("change", sync);
   document.addEventListener("visibilitychange", sync);
   new MutationObserver(sync).observe(shell, { attributeFilter: ["aria-hidden"] });
