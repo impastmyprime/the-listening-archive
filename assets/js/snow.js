@@ -10,7 +10,7 @@
   let bank = [];
   const step = 3;
   const buildRate = 1.3;
-  let hiddenAt = null;
+  let backgroundTimer, lastTick;
 
   const palette = {
     W: "#fffefa", S: "#dceef1", B: "#bedce7", K: "#423942",
@@ -391,9 +391,21 @@
   function draw(now) {
     frame = requestAnimationFrame(draw);
     if (now - last < 32) return;
-    const dt = Math.min(0.1, (now - last) / 1000);
+    tick(now);
+  }
+
+  // Use the same clock in foreground and background. If Chrome freezes a
+  // tab or skips timer callbacks, the next tick includes the missing time.
+  function tick(now = performance.now()) {
+    const wallTime = Date.now();
+    let ms = Math.min(600000, Math.max(0, wallTime - lastTick));
+    lastTick = wallTime;
     last = now;
-    advance(dt, now, true);
+    while (ms > 100) {
+      advance(0.1, now - ms, false);
+      ms -= 100;
+    }
+    advance(ms / 1000, now, true);
   }
 
   function advance(dt, now, paint) {
@@ -469,37 +481,29 @@
     canvas.hidden = !visible;
     for (const figure of figures) figure.friend.hidden = !visible;
     cancelAnimationFrame(frame);
+    clearInterval(backgroundTimer);
     window.removeEventListener("resize", resize);
     if (!visible) {
-      hiddenAt = null;
+      lastTick = undefined;
       bank = [];
       flakes = [];
       for (const figure of figures) figure.resetFriend();
       return;
     }
+    if (!bank.length || width !== canvas.clientWidth || height !== canvas.clientHeight) resize();
+    lastTick ??= Date.now();
+    tick();
     if (document.hidden) {
-      hiddenAt ??= Date.now();
+      backgroundTimer = setInterval(tick, 1000);
       return;
     }
-    if (!bank.length || width !== canvas.clientWidth || height !== canvas.clientHeight) resize();
-    if (hiddenAt !== null) {
-      // Background tabs suspend animation frames. Replay elapsed snowfall without
-      // painting intermediate frames, bounding the work after a long absence.
-      const elapsed = Math.min(600000, Math.max(0, Date.now() - hiddenAt));
-      hiddenAt = null;
-      const now = performance.now();
-      for (let ms = elapsed; ms > 0; ms -= 200) {
-        advance(Math.min(ms, 200) / 1000, now - ms, false);
-      }
-      advance(0, now, true);
-    }
     window.addEventListener("resize", resize);
-    last = performance.now();
     frame = requestAnimationFrame(draw);
   }
 
   reduced.addEventListener("change", sync);
   document.addEventListener("visibilitychange", sync);
+  window.addEventListener("pageshow", sync);
   new MutationObserver(sync).observe(shell, { attributeFilter: ["aria-hidden"] });
   sync();
 })();
