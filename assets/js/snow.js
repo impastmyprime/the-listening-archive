@@ -7,6 +7,14 @@
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let frame, last, width, height;
+  let scaleX = 1, scaleY = 1;
+  // Snap shared edges to the same physical pixels, including fractional DPRs.
+  function pixelRect(x, y, w, h) {
+    const left = Math.round(x * scaleX);
+    const top = Math.round(y * scaleY);
+    ctx.fillRect(left, top, Math.round((x + w) * scaleX) - left,
+      Math.round((y + h) * scaleY) - top);
+  }
   let flakes = [];
   let bank = [];
   const step = 3;
@@ -67,7 +75,7 @@
       const sway = Math.sin(Math.PI * drop / (height - start)) * piece.drift;
       const base = Math.min(floorY, start + drop);
       ctx.fillStyle = piece.shade ? "#deefff" : "#fff";
-      ctx.fillRect(Math.round(piece.x + sway), Math.round(base) - piece.y, step, -piece.size);
+      pixelRect(piece.x + sway, base - piece.y, step, -piece.size);
     }
   }
 
@@ -434,8 +442,16 @@
   }
 
   function resize() {
-    width = canvas.width = canvas.clientWidth;
-    height = canvas.height = canvas.clientHeight;
+    width = Math.max(1, canvas.clientWidth);
+    height = Math.max(1, canvas.clientHeight);
+    // Keep physics in CSS pixels and limit the overlay's memory on large screens.
+    const ratio = Math.min(window.devicePixelRatio || 1,
+      Math.max(1, Math.sqrt(4500000 / (width * height))));
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    scaleX = canvas.width / width;
+    scaleY = canvas.height / height;
+    ctx.imageSmoothingEnabled = false;
     floorY = height;
     cascade = null;
     for (const figure of figures) figure.positionFriend();
@@ -533,7 +549,7 @@
 
   function advance(dt, now, paint) {
     if (paint) {
-      ctx.clearRect(0, 0, width, height);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = "#fff";
     }
     for (const figure of figures) figure.update(dt, now, paint);
@@ -573,16 +589,18 @@
         continue;
       }
       if (!paint) continue;
-      const x = Math.round(f.x - f.radius), y = Math.round(f.y - f.radius);
+      const x = Math.round((f.x - f.radius) * scaleX);
+      const y = Math.round((f.y - f.radius) * scaleY);
+      const size = Math.max(1, Math.round(f.radius * 2 * scaleX));
       ctx.globalAlpha = f.opacity + 0.1 * Math.sin(f.phase * 1.5);
       if (f.sprite) {
-        ctx.drawImage(f.sprite, x, y);
+        ctx.drawImage(f.sprite, x, y, size, size);
       } else {
-        ctx.fillRect(x, y, f.size, f.size);
+        ctx.fillRect(x, y, size, size);
         if (f.age < 0.7) {
           ctx.fillStyle = f.color;
           ctx.globalAlpha = 1 - f.age / 0.7;
-          ctx.fillRect(x, y, f.size, f.size);
+          ctx.fillRect(x, y, size, size);
           ctx.fillStyle = "#fff";
         }
       }
@@ -595,9 +613,9 @@
       const depth = 2 * Math.round(bank[i] / 2);
       if (!depth) continue;
       ctx.fillStyle = "#fff";
-      ctx.fillRect(i * step, base - depth, step, depth);
+      pixelRect(i * step, base - depth, step, depth);
       ctx.fillStyle = "#deefff";
-      ctx.fillRect(i * step, base, step, -2 * Math.floor(depth * 0.16));
+      pixelRect(i * step, base, step, -2 * Math.floor(depth * 0.16));
     }
   }
 
