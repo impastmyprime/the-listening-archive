@@ -476,7 +476,7 @@
     // return the amount it removed, even when it lands on several columns.
     const peak = powder ? powder / radius : 2.5;
     for (let i = Math.max(0, column - radius); i <= Math.min(bank.length - 1, column + radius); i++) {
-      const limit = Math.min(48, height * 0.064) * (0.72 + 0.18 * Math.sin(i / 15) + 0.1 * Math.cos(i / 6));
+      const limit = Math.min(56, height * 0.075) * (0.72 + 0.18 * Math.sin(i / 15) + 0.1 * Math.cos(i / 6));
       bank[i] = Math.min(limit, bank[i] + peak * (1 - Math.abs(i - column) / radius));
     }
   }
