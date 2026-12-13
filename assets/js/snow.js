@@ -186,32 +186,7 @@
     canvas.after(friend);
     const pen = portrait.getContext("2d");
     let originX, originY, unit, ground = 0;
-    let hopX = 0, hopY = 0, vx = 0, vy = 0;
-    function jump(push, strength) {
-      if (!settled.length) return;
-      vx = push * (cat ? 1.35 : 1.05);
-      vy = (cat ? 510 : 420) * strength;
-    }
-    function bounce(dt) {
-      if (!vx && !vy && !hopX && !hopY) return;
-      vx += (-46 * hopX - 10 * vx) * dt;
-      hopX = Math.max(-originX, Math.min(width - originX - unit * portrait.width, hopX + vx * dt));
-      if (vy || hopY) {
-        hopY += (vy - 800 * dt) * dt;
-        vy -= 1600 * dt;
-      }
-      if (hopY <= 0) {
-        hopY = 0;
-        vy = vy < -120 ? -vy * 0.31 : 0;
-        if (Math.abs(hopX) < 0.5 && Math.abs(vx) < 3) hopX = vx = 0;
-      }
-      friend.style.transform = hopX || hopY
-        ? "translate(" + Math.round(hopX) + "px," + -Math.round(hopY) + "px) rotate(" + hopX * 0.32 + "deg)"
-        : "";
-    }
     function positionFriend() {
-      hopX = hopY = vx = vy = 0;
-      friend.style.transform = "";
       const rect = friend.getBoundingClientRect();
       unit = rect.width / portrait.width;
       originX = Math.round(rect.left);
@@ -278,7 +253,6 @@
     }
 
     function update(dt, now, paint) {
-      bounce(dt);
       if (anchorFriend() && reserved < cells.length) {
         const rate = Math.min(3.6, width / 175);
         credit = Math.min(2, credit + dt * rate);
@@ -334,8 +308,8 @@
 
     function land(f, drift, dt) {
       const cell = f.target.cell;
-      const goalX = originX + hopX + (cell.x + 0.5) * unit;
-      const goalY = originY - hopY + (cell.y + 0.5) * unit;
+      const goalX = originX + (cell.x + 0.5) * unit;
+      const goalY = originY + (cell.y + 0.5) * unit;
       const remaining = Math.max(0, goalY - f.y);
       const descent = 58 * buildRate * dt;
       const pull = Math.min(1, descent / Math.max(remaining, 1));
@@ -356,8 +330,8 @@
         if (!pixels[i + 3]) continue;
         const x = (i / 4) % portrait.width;
         const y = Math.floor(i / 4 / portrait.width);
-        const f = flake(originY - hopY + (y + 0.5) * unit);
-        f.x = originX + hopX + (x + 0.5) * unit;
+        const f = flake(originY + (y + 0.5) * unit);
+        f.x = originX + (x + 0.5) * unit;
         f.sprite = null;
         f.size = unit;
         f.radius = unit / 2;
@@ -370,7 +344,7 @@
       resetFriend(true);
     });
     resetFriend();
-    return { friend, update, reserve, positionFriend, resetFriend, jump };
+    return { friend, update, reserve, positionFriend, resetFriend };
   }
 
   const figures = [createFigure(snowman, false), createFigure(snowCat, true)];
@@ -453,13 +427,13 @@
   }
 
   // Lift powder from the surface without capturing clicks or page scrolling.
-  function brush(x, y, push, power = 1) {
+  function brush(x, y, push) {
     const col = Math.floor(x / step);
     for (let i = col - 7; i <= col + 7; i++) {
       if (!(bank[i] > 0)) continue;
       const surface = floorY - bank[i];
       const force = 1 - ((i - col) / 8) ** 2;
-      const amount = Math.min(bank[i], 8 * force * power, y + 10 * force - surface);
+      const amount = Math.min(bank[i], 8 * force, y + 10 * force - surface);
       if (amount < 0.5) continue;
       bank[i] -= amount;
       const count = Math.ceil(amount / 4);
@@ -470,7 +444,7 @@
           x: (i + 0.5) * step, sprite: null, size, radius: size / 2,
           powder: amount / count, opacity: 0.9, speed: 220,
           vx: push + (i - col) * 17 + Math.random() * 70 - 35,
-          vy: (-75 - force * (55 + Math.random() * 100)) * Math.sqrt(power)
+          vy: -75 - force * (55 + Math.random() * 100)
         });
         flakes.push(f);
       }
@@ -496,61 +470,6 @@
       brush(from.x + dx * i / steps, from.y + dy * i / steps, push);
     }
   }, { passive: true });
-
-  let gustX = 0, gustY = 0, lastShake = -Infinity, lastGravity;
-  function onMotion(event) {
-    if (canvas.hidden || document.hidden || reduced.matches || cascade || !bank.length) return;
-    let a = event.acceleration;
-    if (a?.x == null) {
-      // Some devices only supply readings that include gravity.
-      const g = event.accelerationIncludingGravity;
-      if (g?.x == null) return;
-      const prev = lastGravity;
-      lastGravity = g;
-      if (!prev) return;
-      a = { x: g.x - prev.x, y: g.y - prev.y, z: g.z - prev.z };
-    }
-    const angle = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
-    const x = a.x * Math.cos(angle) + a.y * Math.sin(angle);
-    const y = a.y * Math.cos(angle) - a.x * Math.sin(angle);
-    const force = Math.hypot(x, y, a.z ?? 0);
-    if (force < 9 || event.timeStamp - lastShake < 280) return;
-    lastShake = event.timeStamp;
-    const strength = Math.min(1.2, force / 23);
-    // Let snow lag behind the phone, in screen coordinates.
-    gustX = -x / force * strength * 330;
-    gustY = y / force * strength * 230;
-    for (const figure of figures) figure.jump(gustX, strength);
-    for (let i = 0; i < bank.length; i += 10) {
-      brush(i * step, floorY, gustX * 0.75, strength * 2);
-    }
-  }
-
-  const motion = window.DeviceMotionEvent;
-  let motionAllowed = !!motion && !motion.requestPermission;
-  if (motion?.requestPermission && navigator.maxTouchPoints) {
-    const enable = document.createElement("button");
-    enable.className = "text-button";
-    enable.type = "button";
-    enable.textContent = "ENABLE SHAKE";
-    document.getElementById("footerArchiveSummary")?.after(enable);
-    enable.addEventListener("click", async () => {
-      try {
-        motionAllowed = await motion.requestPermission() === "granted";
-      } catch {
-        motionAllowed = false;
-      }
-      if (motionAllowed) {
-        enable.remove();
-        sync();
-      } else {
-        enable.textContent = "MOTION BLOCKED";
-      }
-    });
-    const showMotionControl = () => { enable.hidden = reduced.matches; };
-    reduced.addEventListener("change", showMotionControl);
-    showMotionControl();
-  }
 
   function draw(now) {
     frame = requestAnimationFrame(draw);
@@ -579,8 +498,6 @@
       ctx.fillStyle = "#fff";
     }
     for (const figure of figures) figure.update(dt, now, paint);
-    gustX *= Math.exp(-4 * dt);
-    gustY *= Math.exp(-4 * dt);
     const wind = 12 * Math.sin(now / 3900) + 6 * Math.sin(now / 1350);
     for (let i = flakes.length - 1; i >= 0; i--) {
       const f = flakes[i];
@@ -603,8 +520,8 @@
           continue;
         }
       } else {
-        f.x = (f.x + dt * (drift + gustX) + width) % width;
-        f.y += dt * (f.speed * (1 + 0.1 * Math.cos(f.phase)) + gustY);
+        f.x = (f.x + dt * drift + width) % width;
+        f.y += dt * f.speed * (1 + 0.1 * Math.cos(f.phase));
       }
       const column = Math.floor(f.x / step);
       if (!f.target && !(f.vy < 0) && f.y + f.radius >= floorY - bank[column]) {
@@ -652,8 +569,6 @@
     cancelAnimationFrame(frame);
     clearInterval(backgroundTimer);
     window.removeEventListener("resize", resize);
-    window.removeEventListener("devicemotion", onMotion);
-    lastGravity = null;
     if (!visible) {
       lastTick = undefined;
       bank = [];
@@ -669,7 +584,6 @@
       return;
     }
     window.addEventListener("resize", resize);
-    if (motionAllowed) window.addEventListener("devicemotion", onMotion);
     frame = requestAnimationFrame(draw);
   }
 
