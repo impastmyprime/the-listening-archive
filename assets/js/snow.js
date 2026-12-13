@@ -9,6 +9,8 @@
   let flakes = [];
   let bank = [];
   const step = 3;
+  const buildRate = 1.3;
+  let hiddenAt = null;
 
   const palette = {
     W: "#fffefa", S: "#dceef1", B: "#bedce7", K: "#423942",
@@ -158,11 +160,12 @@
     let groomingClock = 0;
     let reserved = 0;
     let credit = 0;
+    let extra = 0;
     function resetFriend() {
       friend.disabled = true;
       settled.length = 0;
       groomingClock = 0;
-      credit = reserved = 0;
+      extra = credit = reserved = 0;
       for (const f of flakes) {
         if (f.target?.land === land) delete f.target;
       }
@@ -171,11 +174,22 @@
       pen.clearRect(0, 0, portrait.width, portrait.height);
     }
 
-    function update(dt, now) {
+    function update(dt, now, paint) {
       if (anchorFriend() && reserved < cells.length) {
-        credit = Math.min(2, credit + dt * Math.min(3.6, width / 175));
+        const rate = Math.min(3.6, width / 175);
+        credit = Math.min(2, credit + dt * rate);
+        // Give the faster build its own extra flakes instead of taking more
+        // from the ordinary snowfall that feeds the bank on narrow screens.
+        extra += dt * rate * (buildRate - 1);
+        if (extra >= 1) {
+          extra--;
+          const f = flake(-6);
+          f.buildOnly = true;
+          assignCell(f);
+          flakes.push(f);
+        }
       }
-      if (!settled.length) return;
+      if (!paint || !settled.length) return;
       const phase = now / (cat ? 680 : 570);
       const blink = !reduced.matches && now % (cat ? 4900 : 6100) < 155;
       if (cat && settled.length === cells.length && !reduced.matches) {
@@ -204,11 +218,14 @@
     function reserve(f) {
       if (credit < 1 || reserved >= cells.length) return false;
       credit--;
+      assignCell(f);
+      return true;
+    }
+
+    function assignCell(f) {
       f.target = { cell: cells[reserved++], land };
-      f.speed = 58;
       f.x = Math.max(0, Math.min(width - 1,
         originX + centerX * unit + (Math.random() - 0.5) * Math.min(width, 520)));
-      return true;
     }
 
     function land(f, drift, dt) {
@@ -216,9 +233,10 @@
       const goalX = originX + (cell.x + 0.5) * unit;
       const goalY = originY + (cell.y + 0.5) * unit;
       const remaining = Math.max(0, goalY - f.y);
-      const pull = Math.min(1, f.speed * dt / Math.max(remaining, 1));
+      const descent = 58 * buildRate * dt;
+      const pull = Math.min(1, descent / Math.max(remaining, 1));
       f.x += (goalX - f.x) * pull + drift * dt * Math.min(1, remaining / 100);
-      f.y += f.speed * dt;
+      f.y += descent;
       if (f.y < goalY) return false;
       settled.push(cell);
       const top = Math.max(0, cell.y - 1) * 100 / portrait.height;
@@ -308,7 +326,8 @@
     const count = Math.min(210, Math.ceil(width * height / 5300));
     // Preserve airborne pixels on mobile when the browser chrome changes height.
     const incoming = flakes.filter(f => f.target);
-    flakes = incoming.concat(Array.from({ length: Math.max(0, count - incoming.length) },
+    const ordinary = incoming.filter(f => !f.buildOnly).length;
+    flakes = incoming.concat(Array.from({ length: Math.max(0, count - ordinary) },
       () => flake(Math.random() * height)));
   }
 
@@ -374,9 +393,15 @@
     if (now - last < 32) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = "#fff";
-    for (const figure of figures) figure.update(dt, now);
+    advance(dt, now, true);
+  }
+
+  function advance(dt, now, paint) {
+    if (paint) {
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#fff";
+    }
+    for (const figure of figures) figure.update(dt, now, paint);
     const wind = 12 * Math.sin(now / 3900) + 6 * Math.sin(now / 1350);
     for (let i = flakes.length - 1; i >= 0; i--) {
       const f = flakes[i];
@@ -384,7 +409,8 @@
       const drift = f.sway * Math.sin(f.phase) + wind;
       if (f.target) {
         if (f.target.land(f, drift, dt)) {
-          flakes[i] = recycle();
+          if (f.buildOnly) flakes.splice(i, 1);
+          else flakes[i] = recycle();
           continue;
         }
       } else if (f.vy !== undefined) {
@@ -404,13 +430,14 @@
       const column = Math.floor(f.x / step);
       if (!f.target && !(f.vy < 0) && f.y + f.radius >= height - bank[column]) {
         settle(column, f.size, f.powder);
-        if (f.vy !== undefined) {
+        if (f.vy !== undefined || f.buildOnly) {
           flakes.splice(i, 1);
         } else {
           flakes[i] = recycle();
         }
         continue;
       }
+      if (!paint) continue;
       const x = Math.round(f.x - f.radius), y = Math.round(f.y - f.radius);
       ctx.globalAlpha = f.opacity + 0.1 * Math.sin(f.phase * 1.5);
       if (f.sprite) {
@@ -425,6 +452,7 @@
         }
       }
     }
+    if (!paint) return;
     ctx.globalAlpha = 0.97;
     for (let i = 0; i < bank.length; i++) {
       const depth = 2 * Math.round(bank[i] / 2);
@@ -443,11 +471,28 @@
     cancelAnimationFrame(frame);
     window.removeEventListener("resize", resize);
     if (!visible) {
+      hiddenAt = null;
       bank = [];
+      flakes = [];
       for (const figure of figures) figure.resetFriend();
+      return;
     }
-    if (!visible || document.hidden) return;
-    resize();
+    if (document.hidden) {
+      hiddenAt ??= Date.now();
+      return;
+    }
+    if (!bank.length || width !== canvas.clientWidth || height !== canvas.clientHeight) resize();
+    if (hiddenAt !== null) {
+      // Background tabs suspend animation frames. Replay elapsed snowfall without
+      // painting intermediate frames, bounding the work after a long absence.
+      const elapsed = Math.min(600000, Math.max(0, Date.now() - hiddenAt));
+      hiddenAt = null;
+      const now = performance.now();
+      for (let ms = elapsed; ms > 0; ms -= 200) {
+        advance(Math.min(ms, 200) / 1000, now - ms, false);
+      }
+      advance(0, now, true);
+    }
     window.addEventListener("resize", resize);
     last = performance.now();
     frame = requestAnimationFrame(draw);
