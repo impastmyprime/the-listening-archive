@@ -1,6 +1,7 @@
 (() => {
   const shell = document.getElementById("appShell");
   const canvas = document.getElementById("archiveSnow");
+  const player = document.getElementById("playerBar");
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
@@ -11,6 +12,23 @@
   const step = 3;
   const buildRate = 1.3;
   let backgroundTimer, lastTick;
+  let floorY = 0;
+  let fallSpeed = 0;
+
+  // Follow the player's actual top edge, including its opening transition.
+  // When the support drops away, let the bank and its occupants fall together.
+  function moveFloor(dt) {
+    const edge = player && !player.hidden
+      ? Math.max(0, Math.min(height, Math.round(player.getBoundingClientRect().top)))
+      : height;
+    if (edge <= floorY || dt > 0.6) {
+      floorY = edge;
+      fallSpeed = 0;
+      return;
+    }
+    floorY = Math.min(edge, floorY + fallSpeed * dt + 1500 * dt * dt);
+    fallSpeed = floorY === edge ? 0 : fallSpeed + 3000 * dt;
+  }
 
   const palette = {
     W: "#fffefa", S: "#dceef1", B: "#bedce7", K: "#423942",
@@ -141,7 +159,7 @@
       const right = Math.floor((originX + (cat ? 23 : 11) * unit) / step);
       let depth = Infinity;
       for (let i = left; i <= right; i++) depth = Math.min(depth, bank[i] || 0);
-      const bottom = Math.max(0, Math.floor(depth) - unit);
+      const bottom = height - Math.round(floorY) + Math.max(0, Math.floor(depth) - unit);
       if (bottom !== ground) {
         ground = bottom;
         friend.style.bottom = ground + "px";
@@ -319,6 +337,8 @@
   function resize() {
     width = canvas.width = canvas.clientWidth;
     height = canvas.height = canvas.clientHeight;
+    floorY = height;
+    fallSpeed = 0;
     for (const figure of figures) figure.positionFriend();
     const columns = Math.ceil(width / step);
     bank = Array.from({ length: columns }, (_, i) =>
@@ -348,7 +368,7 @@
     const col = Math.floor(x / step);
     for (let i = col - 7; i <= col + 7; i++) {
       if (!(bank[i] > 0)) continue;
-      const surface = height - bank[i];
+      const surface = floorY - bank[i];
       const force = 1 - ((i - col) / 8) ** 2;
       const amount = Math.min(bank[i], 8 * force, y + 10 * force - surface);
       if (amount < 0.5) continue;
@@ -372,7 +392,7 @@
   window.addEventListener("pointermove", event => {
     if (canvas.hidden || reduced.matches) return;
     const { clientX: x, clientY: y, timeStamp: time } = event;
-    if (y < height - 60) {
+    if (y < floorY - 60 || y > floorY) {
       previous = null;
       return;
     }
@@ -401,6 +421,7 @@
     let ms = Math.min(600000, Math.max(0, wallTime - lastTick));
     lastTick = wallTime;
     last = now;
+    moveFloor(ms / 1000);
     while (ms > 100) {
       advance(0.1, now - ms, false);
       ms -= 100;
@@ -440,7 +461,7 @@
         f.y += dt * f.speed * (1 + 0.1 * Math.cos(f.phase));
       }
       const column = Math.floor(f.x / step);
-      if (!f.target && !(f.vy < 0) && f.y + f.radius >= height - bank[column]) {
+      if (!f.target && !(f.vy < 0) && f.y + f.radius >= floorY - bank[column]) {
         settle(column, f.size, f.powder);
         if (f.vy !== undefined || f.buildOnly) {
           flakes.splice(i, 1);
@@ -466,13 +487,14 @@
     }
     if (!paint) return;
     ctx.globalAlpha = 0.97;
+    const base = Math.round(floorY);
     for (let i = 0; i < bank.length; i++) {
       const depth = 2 * Math.round(bank[i] / 2);
       if (!depth) continue;
       ctx.fillStyle = "#fff";
-      ctx.fillRect(i * step, height - depth, step, depth);
+      ctx.fillRect(i * step, base - depth, step, depth);
       ctx.fillStyle = "#deefff";
-      ctx.fillRect(i * step, height, step, -2 * Math.floor(depth * 0.16));
+      ctx.fillRect(i * step, base, step, -2 * Math.floor(depth * 0.16));
     }
   }
 
