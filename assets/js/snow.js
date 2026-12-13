@@ -427,8 +427,11 @@
     cascade = null;
     for (const figure of figures) figure.positionFriend();
     const columns = Math.ceil(width / step);
-    bank = Array.from({ length: columns }, (_, i) =>
-      bank.length ? bank[Math.floor(i * bank.length / columns)] : 7 + 2 * Math.sin(i / 15));
+    bank = Array.from({ length: columns }, (_, i) => {
+      if (bank.length) return bank[Math.floor(i * bank.length / columns)];
+      // Start with scattered pixel patches. Only landings deepen the snow.
+      return Math.sin(i / 9) + Math.cos(i / 4) > 0.65 ? 2 : 0;
+    });
     const count = Math.min(210, Math.ceil(width * height / 5300));
     // Preserve airborne pixels on mobile when the browser chrome changes height.
     const incoming = flakes.filter(f => f.target);
