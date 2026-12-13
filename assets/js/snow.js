@@ -13,21 +13,61 @@
   const buildRate = 1.3;
   let backgroundTimer, lastTick;
   let floorY = 0;
-  let fallSpeed = 0;
+  let cascade = null;
+  let playerOpen = false;
 
-  // Follow the player's actual top edge, including its opening transition.
-  // When the support drops away, let the bank and its occupants fall together.
+  // Keep the settled depths intact. Each small patch follows its own path
+  // back to the same column, so closing the player never creates extra snow.
+  function releaseSnow() {
+    const pieces = [];
+    let delay = 0, gravity = 0, end = 0;
+    for (let i = 0; i < bank.length; i++) {
+      if (i >= end) {
+        end = i + 2 + Math.floor(Math.random() * 6);
+        delay = Math.random() * 0.16;
+        gravity = 2000 + Math.random() * 2100;
+      }
+      const depth = 2 * Math.round(bank[i] / 2);
+      for (let y = 0; y < depth; y += 4) {
+        const loose = Math.random() < 0.22;
+        pieces.push({
+          x: i * step, y, size: Math.min(4, depth - y),
+          delay: delay + y * 0.002 + Math.random() * (loose ? 0.13 : 0.025),
+          gravity: gravity * (loose ? 0.52 : 0.92 + Math.random() * 0.16),
+          drift: (Math.random() - 0.5) * (loose ? 52 : 9),
+          shade: y < depth * 0.32
+        });
+      }
+    }
+    return { pieces, start: floorY, elapsed: 0 };
+  }
+
   function moveFloor(dt) {
+    const open = player && !player.hidden && player.classList.contains("is-visible");
+    if (playerOpen && !open && floorY < height) cascade = releaseSnow();
+    playerOpen = open;
+    if (open) cascade = null;
     const edge = player && !player.hidden
       ? Math.max(0, Math.min(height, Math.round(player.getBoundingClientRect().top)))
       : height;
-    if (edge <= floorY || dt > 0.6) {
-      floorY = edge;
-      fallSpeed = 0;
-      return;
+    floorY = edge;
+    if (cascade) {
+      cascade.elapsed += dt;
+      const duration = Math.sqrt(2 * (height - cascade.start) / 1040) + 0.4;
+      if (cascade.elapsed >= duration) cascade = null;
     }
-    floorY = Math.min(edge, floorY + fallSpeed * dt + 1500 * dt * dt);
-    fallSpeed = floorY === edge ? 0 : fallSpeed + 3000 * dt;
+  }
+
+  function drawCascade() {
+    const { start, elapsed, pieces } = cascade;
+    for (const piece of pieces) {
+      const t = Math.max(0, elapsed - piece.delay);
+      const drop = Math.min(height - start, 0.5 * piece.gravity * t * t);
+      const sway = Math.sin(Math.PI * drop / (height - start)) * piece.drift;
+      const base = Math.min(floorY, start + drop);
+      ctx.fillStyle = piece.shade ? "#deefff" : "#fff";
+      ctx.fillRect(Math.round(piece.x + sway), Math.round(base) - piece.y, step, -piece.size);
+    }
   }
 
   const palette = {
@@ -159,7 +199,22 @@
       const right = Math.floor((originX + (cat ? 23 : 11) * unit) / step);
       let depth = Infinity;
       for (let i = left; i <= right; i++) depth = Math.min(depth, bank[i] || 0);
-      const bottom = height - Math.round(floorY) + Math.max(0, Math.floor(depth) - unit);
+      let support = floorY;
+      if (cascade) {
+        const t = Math.max(0, cascade.elapsed - (cat ? 0.17 : 0.045));
+        const distance = height - cascade.start;
+        const gravity = cat ? 2250 : 2950;
+        const flight = Math.sqrt(2 * distance / gravity);
+        const progress = Math.min(1, t / flight);
+        const landing = Math.min(1, Math.max(0, (t - flight) / 0.17));
+        const bounce = Math.sin(Math.PI * landing);
+        support = Math.min(floorY, cascade.start + distance * progress ** 2 - bounce * (cat ? 5 : 3));
+        const tilt = Math.sin(Math.PI * progress) * (cat ? 7 : -5);
+        portrait.style.transform = "rotate(" + tilt + "deg) scaleY(" + (1 - bounce * 0.08) + ")";
+      } else if (portrait.style.transform) {
+        portrait.style.transform = "";
+      }
+      const bottom = height - Math.round(support) + Math.max(0, Math.floor(depth) - unit);
       if (bottom !== ground) {
         ground = bottom;
         friend.style.bottom = ground + "px";
@@ -338,7 +393,7 @@
     width = canvas.width = canvas.clientWidth;
     height = canvas.height = canvas.clientHeight;
     floorY = height;
-    fallSpeed = 0;
+    cascade = null;
     for (const figure of figures) figure.positionFriend();
     const columns = Math.ceil(width / step);
     bank = Array.from({ length: columns }, (_, i) =>
@@ -390,7 +445,7 @@
 
   let previous;
   window.addEventListener("pointermove", event => {
-    if (canvas.hidden || reduced.matches) return;
+    if (canvas.hidden || reduced.matches || cascade) return;
     const { clientX: x, clientY: y, timeStamp: time } = event;
     if (y < floorY - 60 || y > floorY) {
       previous = null;
@@ -410,7 +465,7 @@
 
   function draw(now) {
     frame = requestAnimationFrame(draw);
-    if (now - last < 32) return;
+    if (!cascade && now - last < 32) return;
     tick(now);
   }
 
@@ -487,6 +542,7 @@
     }
     if (!paint) return;
     ctx.globalAlpha = 0.97;
+    if (cascade) return drawCascade();
     const base = Math.round(floorY);
     for (let i = 0; i < bank.length; i++) {
       const depth = 2 * Math.round(bank[i] / 2);
