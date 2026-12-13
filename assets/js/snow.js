@@ -15,6 +15,7 @@
   let floorY = 0;
   let cascade = null;
   let playerOpen = false;
+  let entering = 2;
 
   // Keep the settled depths intact. Each small patch follows its own path
   // back to the same column, so closing the player never creates extra snow.
@@ -186,6 +187,41 @@
     canvas.after(friend);
     const pen = portrait.getContext("2d");
     let originX, originY, unit, ground = 0;
+    let arrivalStart;
+    let arriving = true;
+    function finishArrival() {
+      if (!arriving) return;
+      arriving = false;
+      entering--;
+      portrait.style.transform = "";
+      portrait.style.transformOrigin = "";
+    }
+
+    function arrivalSupport(now) {
+      // Start the clock on the first visible frame inside the archive.
+      if (arrivalStart === undefined && !document.hidden) arrivalStart = now;
+      const t = Math.max(0, (now - (arrivalStart ?? now)) / 1000 - (cat ? 0.36 : 0.1));
+      const gravity = cat ? 1580 : 1980;
+      const flight = Math.sqrt(2 * (floorY + 10) / gravity);
+      const progress = Math.min(1, t / flight);
+      const tilt = (cat ? 9 : -6) * Math.sin(Math.PI * progress);
+      let support = Math.min(floorY, -10 + gravity * t * t / 2);
+      let squash = 0;
+      if (t >= flight) {
+        const contact = t - flight;
+        const rebound = cat ? 0.28 : 0.21;
+        if (contact >= rebound + 0.08) {
+          finishArrival();
+          return floorY;
+        }
+        const arc = Math.min(1, contact / rebound);
+        support -= (cat ? 16 : 9) * 4 * arc * (1 - arc);
+        squash = 0.12 * Math.exp(-12 * contact) * Math.cos(30 * contact);
+      }
+      portrait.style.transformOrigin = "50% 100%";
+      portrait.style.transform = "rotate(" + tilt + "deg) scale(" + (1 + squash / 2) + "," + (1 - squash) + ")";
+      return support;
+    }
     function positionFriend() {
       const rect = friend.getBoundingClientRect();
       unit = rect.width / portrait.width;
@@ -194,13 +230,15 @@
     }
 
     // Seat the base below the lowest part of the drift under its feet.
-    function anchorFriend() {
+    function anchorFriend(now) {
       const left = Math.floor((originX + (cat ? 4 : 5) * unit) / step);
       const right = Math.floor((originX + (cat ? 23 : 11) * unit) / step);
       let depth = Infinity;
       for (let i = left; i <= right; i++) depth = Math.min(depth, bank[i] || 0);
       let support = floorY;
-      if (cascade) {
+      if (arriving) {
+        support = arrivalSupport(now);
+      } else if (cascade) {
         const t = Math.max(0, cascade.elapsed - (cat ? 0.17 : 0.045));
         const distance = height - cascade.start;
         const gravity = cat ? 2250 : 2950;
@@ -253,7 +291,7 @@
     }
 
     function update(dt, now, paint) {
-      if (anchorFriend() && reserved < cells.length) {
+      if (anchorFriend(now) && reserved < cells.length) {
         const rate = Math.min(3.6, width / 175);
         credit = Math.min(2, credit + dt * rate);
         // Give the faster build its own extra flakes instead of taking more
@@ -324,6 +362,7 @@
     }
 
     friend.addEventListener("click", () => {
+      finishArrival();
       // Scatter the visible pose, including the raised paw and swishing tail.
       const pixels = pen.getImageData(0, 0, portrait.width, portrait.height).data;
       for (let i = 0; i < pixels.length; i += 4) {
@@ -473,7 +512,7 @@
 
   function draw(now) {
     frame = requestAnimationFrame(draw);
-    if (!cascade && now - last < 32) return;
+    if (!entering && !cascade && now - last < 32) return;
     tick(now);
   }
 
