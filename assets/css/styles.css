@@ -14468,3 +14468,64 @@ html.archive-startup-loading .custom-cursor {
   position: relative !important;
   top: -1px !important;
 }
+
+#archiveSnow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 102;
+}
+
+#snowToggle {
+  white-space: nowrap;
+}
+
+.snow-figure {
+  position: fixed;
+  bottom: 0;
+  z-index: 101;
+  border: none;
+  padding: 0;
+  background: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+  --pixel: 3px;
+}
+
+#snowFriend {
+  left: 12vw;
+  width: calc(25 * var(--pixel));
+  height: calc(33 * var(--pixel));
+}
+
+#snowCat {
+  right: 8vw;
+  width: calc(31 * var(--pixel));
+  height: calc(26 * var(--pixel));
+}
+
+.snow-figure canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.snow-figure:disabled {
+  pointer-events: none;
+  opacity: 1;
+}
+
+.snow-figure[hidden] {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .snow-figure { --pixel: 2px; }
+}
+
+.site-footer .footer-row {
+  padding-bottom: max(56px, env(safe-area-inset-bottom));
+}

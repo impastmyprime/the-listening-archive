@@ -1,0 +1,473 @@
+(() => {
+  const shell = document.getElementById("appShell");
+  const canvas = document.getElementById("archiveSnow");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const toggle = document.getElementById("snowToggle");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const key = "listening-archive:snow";
+  let preference = null;
+  try { preference = localStorage.getItem(key); } catch {}
+  let frame, last, width, height;
+  let flakes = [];
+  let bank = [];
+  const step = 3;
+
+  const palette = {
+    W: "#fffefa", S: "#dceef1", B: "#bedce7", K: "#423942",
+    T: "#725e57", H: "#8f7180", L: "#ad8c99", D: "#695060",
+    R: "#e96d7e", C: "#bf4e68", P: "#ffb9b7", A: "#87bde0", N: "#283653"
+  };
+  const snowman = [
+    "........K",
+    ".......T",
+    ".......TK",
+    ".......T",
+    ".......K....LLLL",
+    "........K.HHHHHHH",
+    ".......LLLLHHHHHHD......T",
+    "......HHDLLLHHHHHD.....T",
+    "......WWWHHLLLDDDD...T.T",
+    ".....WWWWWHHHLLDDD....K",
+    "....WWWWWWWHHHHDDDTTKK",
+    "....WWKWWWWWHHHHHD",
+    "...WWWKWWWKWWWWSDD",
+    "...WWWWWWWKWWWSS",
+    "...WPPWWWWWWPPS",
+    "...SWWWKWWWWSSS",
+    "....SSWWWWWSSS",
+    "....CRSSSSSCC",
+    "T...CRRRRRRCCS",
+    "KT.SWCCCCCRCSWS",
+    ".KWWWWWWWWRCWWSS",
+    ".WWWWWWWWWRCSWWST",
+    "WWWWWWWWWWRSWWTKKK",
+    "WWWWWWWWWWWWWSSS",
+    "WWWWWWWWWWWWWWSS",
+    "WWWWWWWWWWWSWWSS",
+    "WWWWWWWWWWWWWSSS",
+    ".WWWWWWWWWWSSSS",
+    ".SWWWWWWWWWWSSS",
+    "..SWWWWWWWSSSS",
+    "...SSWWWWSSSS",
+    "....SSSSSSSS",
+    ".....BBBBBB"
+  ];
+  const snowCat = [
+    "....W.........W",
+    "....WW.......WW",
+    "....WPW.....WPW",
+    "....WPPWAAAWPPW",
+    "....WWWAWWAWWWW",
+    "...WWWWWWWWWWWWW",
+    "...WWWNNWWWNNWWW",
+    "...WWWNNWWWNNWWW",
+    ".SSWWWWWWPWWWWWSSS",
+    "...WPPWWKWKWWPPS",
+    "SSSWWWWWWWWWWWWSSSS",
+    "..SSWWWWWWWWWWSS",
+    "....SSWWWWWWWSS",
+    ".....WWWWWWSSSA",
+    "....WWWWWWWWWWAA.......WWWW",
+    "....WWWWWWWWWWAAA.....WWWWWS",
+    "....WWWWWWWWWWAAAA....WSSSAAA",
+    "....WWWWWWWWWWAWWS.....SSAAAA",
+    ".....WSWWWWWSWWWWSS.....AAABB",
+    ".....WWWSWWWSWWWAAA.....AABBB",
+    "......WWSWWSWWWAAAA....BBBAAA",
+    "......WWSWWSWWWAAAAS..BBAAAA",
+    "......WWSWWSWWWWAAASBAAAAAAS",
+    ".....WWSWWWSWWWWWWSSAAAAASS",
+    "....WWWSWWWSWWWWWSSSSSSSS",
+    "....SSSSSSSSSSSSSSSSSSS"
+  ];
+
+  // Each pose gives the paw's left edge and height, then the head tilt and lick.
+  const wash = [
+    [4, 17, 0, false], [3, 14, 0, false], [4, 12, 1, false],
+    [5, 12, 2, true], [5, 12, 1, false], [5, 12, 2, true],
+    [4, 10, 1, false], [3, 7, 0, false], [3, 5, 0, false],
+    [3, 7, 1, false], [4, 9, 1, false], [4, 11, 2, false],
+    [4, 9, 1, false], [3, 6, 0, false], [3, 7, 0, false],
+    [4, 10, 1, false], [4, 12, 1, false], [4, 15, 0, false],
+    [4, 18, 0, false]
+  ];
+
+  function paintPaw(pen, [x, y, nod, lick]) {
+    if (lick) {
+      pen.fillStyle = palette.R;
+      pen.fillRect(8, 10 + nod, 2, 2);
+    }
+    for (let row = 18; row > y; row--) {
+      const left = Math.round(x + (5 - x) * (row - y) / (18 - y));
+      pen.fillStyle = palette.B;
+      pen.fillRect(left - 1, row, 5, 1);
+      pen.fillStyle = palette.W;
+      pen.fillRect(left, row, 3, 1);
+    }
+    ["BWWWB", "SWWWW", "SWWWS", ".SSS."].forEach((line, dy) => {
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] === ".") continue;
+        pen.fillStyle = palette[line[i]];
+        pen.fillRect(x + i - 1, y + dy, 1, 1);
+      }
+    });
+  }
+
+  function createFigure(rows, cat) {
+    const centerX = cat ? 12 : 8;
+    const friend = document.createElement("button");
+    friend.id = cat ? "snowCat" : "snowFriend";
+    friend.className = "snow-figure";
+    friend.type = "button";
+    friend.disabled = true;
+    friend.setAttribute("aria-label", cat ? "Scatter the cat into snowflakes" : "Scatter the snowman into snowflakes");
+    const portrait = document.createElement("canvas");
+    portrait.width = Math.max(...rows.map(row => row.length)) + (cat ? 2 : 0);
+    portrait.height = rows.length;
+    friend.append(portrait);
+    canvas.after(friend);
+    const pen = portrait.getContext("2d");
+    let originX, originY, unit, ground = 0;
+    function positionFriend() {
+      const rect = friend.getBoundingClientRect();
+      unit = rect.width / portrait.width;
+      originX = Math.round(rect.left);
+      originY = height - ground - portrait.height * unit;
+    }
+
+    // Seat the base below the lowest part of the drift under its feet.
+    function anchorFriend() {
+      const left = Math.floor((originX + (cat ? 4 : 5) * unit) / step);
+      const right = Math.floor((originX + (cat ? 23 : 11) * unit) / step);
+      let depth = Infinity;
+      for (let i = left; i <= right; i++) depth = Math.min(depth, bank[i] || 0);
+      const bottom = Math.max(0, Math.floor(depth) - unit);
+      if (bottom !== ground) {
+        ground = bottom;
+        friend.style.bottom = ground + "px";
+        originY = height - ground - portrait.height * unit;
+      }
+      return depth >= 2 * unit;
+    }
+    // Fill rows from the base up, with a different order inside each row.
+    const cells = [];
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] !== ".") cells.push({ x, y, color: palette[row[x]] });
+      }
+    });
+    const settled = [];
+    let groomingClock = 0;
+    let reserved = 0;
+    let credit = 0;
+    function resetFriend() {
+      friend.disabled = true;
+      settled.length = 0;
+      groomingClock = 0;
+      credit = reserved = 0;
+      for (const f of flakes) {
+        if (f.target?.land === land) delete f.target;
+      }
+      for (const cell of cells) cell.order = cell.y + Math.random();
+      cells.sort((a, b) => b.order - a.order);
+      pen.clearRect(0, 0, portrait.width, portrait.height);
+    }
+
+    function update(dt, now) {
+      if (anchorFriend() && reserved < cells.length) {
+        credit = Math.min(2, credit + dt * Math.min(3.6, width / 175));
+      }
+      if (!settled.length) return;
+      const phase = now / (cat ? 680 : 570);
+      const blink = !reduced.matches && now % (cat ? 4900 : 6100) < 155;
+      if (cat && settled.length === cells.length && !reduced.matches) {
+        groomingClock = (groomingClock + dt) % 9;
+      }
+      const pose = wash[Math.floor((groomingClock - 1.4) / 0.15)];
+      pen.clearRect(0, 0, portrait.width, portrait.height);
+      for (const cell of settled) {
+        // Move the upper rows a pixel at a time while keeping the feet planted.
+        const lift = cat && cell.y < 13 ? 0.8 : 1 - cell.y / (rows.length - 1);
+        const tail = cat && cell.x >= 21;
+        const head = cat && cell.y < 13;
+        let sway = reduced.matches || pose ? 0 : Math.round(lift * (cat ? 1.1 : 1.7) * Math.sin(phase));
+        if (tail && !reduced.matches) sway = Math.round((24 - cell.y) * 0.18 * Math.sin(phase * 1.4));
+        if (pose && head) sway = -1;
+        if (pose && cell.y >= 19 && cell.x < 8) continue;
+        const dx = Math.max(-cell.x, Math.min(portrait.width - 1 - cell.x, sway));
+        const eye = cat ? cell.y === 7 : cell.y === 12;
+        pen.fillStyle = (blink || pose) && eye && (cell.color === palette.N || cell.color === palette.K)
+          ? palette.W : cell.color;
+        pen.fillRect(cell.x + dx, cell.y + (pose && head ? pose[2] : 0), 1, 1);
+      }
+      if (pose) paintPaw(pen, pose);
+    }
+
+    function reserve(f) {
+      if (credit < 1 || reserved >= cells.length) return false;
+      credit--;
+      f.target = { cell: cells[reserved++], land };
+      f.speed = 58;
+      f.x = Math.max(0, Math.min(width - 1,
+        originX + centerX * unit + (Math.random() - 0.5) * Math.min(width, 520)));
+      return true;
+    }
+
+    function land(f, drift, dt) {
+      const cell = f.target.cell;
+      const goalX = originX + (cell.x + 0.5) * unit;
+      const goalY = originY + (cell.y + 0.5) * unit;
+      const remaining = Math.max(0, goalY - f.y);
+      const pull = Math.min(1, f.speed * dt / Math.max(remaining, 1));
+      f.x += (goalX - f.x) * pull + drift * dt * Math.min(1, remaining / 100);
+      f.y += f.speed * dt;
+      if (f.y < goalY) return false;
+      settled.push(cell);
+      const top = Math.max(0, cell.y - 1) * 100 / portrait.height;
+      friend.style.clipPath = "inset(" + top + "% 0 0)";
+      friend.disabled = cell.y >= rows.length - 2;
+      return true;
+    }
+
+    friend.addEventListener("click", () => {
+      // Scatter the visible pose, including the raised paw and swishing tail.
+      const pixels = pen.getImageData(0, 0, portrait.width, portrait.height).data;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (!pixels[i + 3]) continue;
+        const x = (i / 4) % portrait.width;
+        const y = Math.floor(i / 4 / portrait.width);
+        const f = flake(originY + (y + 0.5) * unit);
+        f.x = originX + (x + 0.5) * unit;
+        f.sprite = null;
+        f.size = unit;
+        f.radius = unit / 2;
+        f.color = "rgb(" + pixels[i] + "," + pixels[i+1] + "," + pixels[i+2] + ")";
+        f.age = 0;
+        f.vx = (x - centerX) * 12 + (Math.random() - 0.5) * 240;
+        f.vy = -55 - Math.random() * 175 - (rows.length - y) * 2;
+        flakes.push(f);
+      }
+      resetFriend();
+    });
+    resetFriend();
+    return { friend, update, reserve, positionFriend, resetFriend };
+  }
+
+  const figures = [createFigure(snowman, false), createFigure(snowCat, true)];
+  let nextFigure = 0;
+  function recycle() {
+    const f = flake(-6);
+    // Share ordinary snowfall fairly even on narrow screens.
+    if (figures[nextFigure].reserve(f)) nextFigure = 1 - nextFigure;
+    else figures[1 - nextFigure].reserve(f);
+    return f;
+  }
+
+  // Keep the silhouettes on a whole-pixel grid like the archive's pixel board.
+  const crystals = [
+    ["..#..", "..#..", "#####", "..#..", "..#.."],
+    ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+    ["..#..", ".###.", "#####", ".###.", "..#.."],
+    ["...#...", "...#...", "..###..", "###.###", "..###..", "...#...", "...#..."],
+    ["#..#..#", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "#..#..#"],
+    ["....#....", ".#..#..#.", "..#.#.#..", "#..###..#", ".###.###.", "#..###..#", "..#.#.#..", ".#..#..#.", "....#...."],
+    [".....#.....", "...#.#.#...", ".#..###..#.", "..#..#..#..", "...#.#.#...", "###########", "...#.#.#...", "..#..#..#..", ".#..###..#.", "...#.#.#...", ".....#....."]
+  ].map(rows => {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = rows.length;
+    const brush = sprite.getContext("2d");
+    brush.fillStyle = "#fff";
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] === "#") brush.fillRect(x, y, 1, 1);
+      }
+    });
+    return sprite;
+  });
+
+  function flake(y) {
+    const depth = Math.random();
+    const size = depth < 0.23 ? 1 : depth < 0.55 ? 2 : 3;
+    const sprite = depth > 0.68 ? crystals[Math.floor(Math.random() * crystals.length)] : null;
+    return {
+      x: Math.random() * width, y, size, sprite,
+      radius: (sprite ? sprite.width : size) / 2,
+      speed: 23 + depth * 48 + Math.random() * 22,
+      sway: 5 + depth * 18 + Math.random() * 9,
+      frequency: 0.65 + Math.random() * 1.55,
+      phase: Math.random() * Math.PI * 2,
+      opacity: 0.36 + depth * 0.53
+    };
+  }
+
+  function resize() {
+    width = canvas.width = canvas.clientWidth;
+    height = canvas.height = canvas.clientHeight;
+    for (const figure of figures) figure.positionFriend();
+    const columns = Math.ceil(width / step);
+    bank = Array.from({ length: columns }, (_, i) =>
+      bank[Math.floor(i * bank.length / columns)] || 0);
+    const count = Math.min(210, Math.ceil(width * height / 5300));
+    // Preserve airborne pixels on mobile when the browser chrome changes height.
+    const incoming = flakes.filter(f => f.target);
+    flakes = incoming.concat(Array.from({ length: Math.max(0, count - incoming.length) },
+      () => flake(Math.random() * height)));
+  }
+
+  // Spread each landing over nearby columns, tapering toward the drift edges.
+  function settle(column, size, powder) {
+    const radius = powder ? 2 : size * 3;
+    // The triangular weights sum to radius. A brushed particle can only
+    // return the amount it removed, even when it lands on several columns.
+    const peak = powder ? powder / radius : 2.5;
+    for (let i = Math.max(0, column - radius); i <= Math.min(bank.length - 1, column + radius); i++) {
+      const limit = Math.min(48, height * 0.064) * (0.72 + 0.18 * Math.sin(i / 15) + 0.1 * Math.cos(i / 6));
+      bank[i] = Math.min(limit, bank[i] + peak * (1 - Math.abs(i - column) / radius));
+    }
+  }
+
+  // Lift powder from the surface without capturing clicks or page scrolling.
+  function brush(x, y, push) {
+    const col = Math.floor(x / step);
+    for (let i = col - 7; i <= col + 7; i++) {
+      if (!(bank[i] > 0)) continue;
+      const surface = height - bank[i];
+      const force = 1 - ((i - col) / 8) ** 2;
+      const amount = Math.min(bank[i], 8 * force, y + 10 * force - surface);
+      if (amount < 0.5) continue;
+      bank[i] -= amount;
+      const count = Math.ceil(amount / 4);
+      for (let n = 0; n < count; n++) {
+        const f = flake(surface + Math.random() * amount);
+        const size = 2 + Math.floor(Math.random() * 2);
+        Object.assign(f, {
+          x: (i + 0.5) * step, sprite: null, size, radius: size / 2,
+          powder: amount / count, opacity: 0.9, speed: 220,
+          vx: push + (i - col) * 17 + Math.random() * 70 - 35,
+          vy: -75 - force * (55 + Math.random() * 100)
+        });
+        flakes.push(f);
+      }
+    }
+  }
+
+  let previous;
+  window.addEventListener("pointermove", event => {
+    if (canvas.hidden || reduced.matches) return;
+    const { clientX: x, clientY: y, timeStamp: time } = event;
+    if (y < height - 60) {
+      previous = null;
+      return;
+    }
+    const from = previous && time - previous.time < 100 ? previous : { x, y, time };
+    const dx = x - from.x, dy = y - from.y;
+    const distance = Math.hypot(dx, dy);
+    if (from === previous && distance < 3) return;
+    previous = { x, y, time };
+    const push = Math.max(-155, Math.min(155, dx * 95 / Math.max(8, time - from.time)));
+    const steps = Math.min(16, Math.max(1, Math.ceil(distance / 10)));
+    for (let i = 1; i <= steps; i++) {
+      brush(from.x + dx * i / steps, from.y + dy * i / steps, push);
+    }
+  }, { passive: true });
+
+  function draw(now) {
+    frame = requestAnimationFrame(draw);
+    if (now - last < 32) return;
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "#fff";
+    for (const figure of figures) figure.update(dt, now);
+    const wind = 12 * Math.sin(now / 3900) + 6 * Math.sin(now / 1350);
+    for (let i = flakes.length - 1; i >= 0; i--) {
+      const f = flakes[i];
+      f.phase += dt * f.frequency;
+      const drift = f.sway * Math.sin(f.phase) + wind;
+      if (f.target) {
+        if (f.target.land(f, drift, dt)) {
+          flakes[i] = recycle();
+          continue;
+        }
+      } else if (f.vy !== undefined) {
+        if (!f.powder) f.age += dt;
+        f.vy = Math.min(f.speed, f.vy + 320 * dt);
+        f.vx *= Math.exp(-1.65 * dt);
+        f.x += (f.vx + drift) * dt;
+        f.y += f.vy * dt;
+        if (f.x < 0 || f.x >= width) {
+          flakes.splice(i, 1);
+          continue;
+        }
+      } else {
+        f.x = (f.x + dt * drift + width) % width;
+        f.y += dt * f.speed * (1 + 0.1 * Math.cos(f.phase));
+      }
+      const column = Math.floor(f.x / step);
+      if (!f.target && !(f.vy < 0) && f.y + f.radius >= height - bank[column]) {
+        settle(column, f.size, f.powder);
+        if (f.vy !== undefined) {
+          flakes.splice(i, 1);
+        } else {
+          flakes[i] = recycle();
+        }
+        continue;
+      }
+      const x = Math.round(f.x - f.radius), y = Math.round(f.y - f.radius);
+      ctx.globalAlpha = f.opacity + 0.1 * Math.sin(f.phase * 1.5);
+      if (f.sprite) {
+        ctx.drawImage(f.sprite, x, y);
+      } else {
+        ctx.fillRect(x, y, f.size, f.size);
+        if (f.age < 0.7) {
+          ctx.fillStyle = f.color;
+          ctx.globalAlpha = 1 - f.age / 0.7;
+          ctx.fillRect(x, y, f.size, f.size);
+          ctx.fillStyle = "#fff";
+        }
+      }
+    }
+    ctx.globalAlpha = 0.97;
+    for (let i = 0; i < bank.length; i++) {
+      const depth = 2 * Math.round(bank[i] / 2);
+      if (!depth) continue;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(i * step, height - depth, step, depth);
+      ctx.fillStyle = "#deefff";
+      ctx.fillRect(i * step, height, step, -2 * Math.floor(depth * 0.16));
+    }
+  }
+
+  function sync() {
+    const enabled = preference === null ? !reduced.matches : preference === "on";
+    toggle.hidden = false;
+    toggle.textContent = enabled ? "SNOW ON" : "SNOW OFF";
+    toggle.setAttribute("aria-pressed", String(enabled));
+    const visible = enabled && shell.getAttribute("aria-hidden") === "false";
+    canvas.hidden = !visible;
+    for (const figure of figures) figure.friend.hidden = !visible;
+    cancelAnimationFrame(frame);
+    window.removeEventListener("resize", resize);
+    if (!visible) {
+      bank = [];
+      for (const figure of figures) figure.resetFriend();
+    }
+    if (!visible || document.hidden) return;
+    resize();
+    window.addEventListener("resize", resize);
+    last = performance.now();
+    frame = requestAnimationFrame(draw);
+  }
+
+  toggle.addEventListener("click", () => {
+    preference = toggle.getAttribute("aria-pressed") === "true" ? "off" : "on";
+    try { localStorage.setItem(key, preference); } catch {}
+    sync();
+  });
+  reduced.addEventListener("change", sync);
+  document.addEventListener("visibilitychange", sync);
+  new MutationObserver(sync).observe(shell, { attributeFilter: ["aria-hidden"] });
+  sync();
+})();

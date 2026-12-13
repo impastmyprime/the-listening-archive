@@ -28,7 +28,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&amp;family=Instrument+Serif:ital@0;1&amp;display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="assets/css/styles.css?v=137" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=143" />
 </head>
 
 <body class="access-checking">
@@ -142,6 +142,7 @@
     </div>
   </section>
   <div class="app-shell" id="appShell" aria-hidden="true">
+    <canvas id="archiveSnow" aria-hidden="true" hidden></canvas>
     <div aria-hidden="true" class="page-noise"></div>
     <header class="site-header">
       <div class="title-wrap">
@@ -361,6 +362,7 @@
       <button class="giant-add" id="addSongBottom">+ ADD ANOTHER SONG</button>
       <div class="footer-row">
         <span id="footerArchiveSummary">BUILT FOR TWO PEOPLE WITH TOO MANY SONGS.</span>
+        <button class="text-button" id="snowToggle" type="button" aria-label="Snowfall" hidden>SNOW ON</button>
         <button class="text-button" id="backToTop" type="button">BACK TO TOP ↑</button>
       </div>
     </footer>
@@ -432,6 +434,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4" referrerpolicy="no-referrer"></script>
   <script src="assets/js/app.js?v=137"></script>
+  <script src="assets/js/snow.js?v=8"></script>
   <script src="assets/js/mobile-title-gap.js?h=908c165869"></script>
 
 </body>
